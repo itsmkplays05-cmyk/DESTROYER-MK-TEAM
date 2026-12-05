@@ -121,15 +121,19 @@ class BotManager extends EventEmitter {
         checkTimeoutInterval: 30000,
       });
 
-      // ── Physics: send position packets like a real player ──
-      // Mineflayer sends position every tick (50ms). We ensure
-      // the bot is on-ground properly so the server never gets
-      // an "invalid movement" kick.
+      // ── Physics: prevent invalid movement packets ──
+      // Clear all movement keys when bot is idle/not building
       bot.on('physicsTick', () => {
-        // Keep bot crouched-still when idle to avoid drift packets
-        if (bd && (bd.status === 'idle' || bd.status === 'connected' || bd.status === 'done')) {
-          // Let mineflayer handle position naturally — just don't
-          // override it. This avoids sending NaN / zero positions.
+        if (!bd) return;
+        const stillStatus = ['idle','connected','done','paused','error'];
+        if (stillStatus.includes(bd.status)) {
+          // Force stop — no accidental movement
+          bot.setControlState('forward', false);
+          bot.setControlState('back', false);
+          bot.setControlState('left', false);
+          bot.setControlState('right', false);
+          bot.setControlState('jump', false);
+          bot.setControlState('sprint', false);
         }
       });
 
@@ -238,9 +242,25 @@ class BotManager extends EventEmitter {
 
       bot.once('spawn', async () => {
         bd.status = 'idle';
-        this.log(id, `🎮 Spawned in world - waiting for build command`);
+        this.log(id, `🎮 Spawned — waiting for chunks to load...`);
         this.emit('stats', this.getStats());
-        // ✅ Does NOT auto-start building - waits for user to press button
+
+        // Stop ALL movement immediately on spawn
+        bot.setControlState('forward', false);
+        bot.setControlState('back', false);
+        bot.setControlState('left', false);
+        bot.setControlState('right', false);
+        bot.setControlState('jump', false);
+        bot.setControlState('sprint', false);
+        bot.setControlState('sneak', false);
+
+        // Wait for chunk to load around bot before doing anything
+        // This prevents "Invalid move player packet" on join
+        await this._waitForGround(bot, id);
+
+        this.log(id, `✅ Ready`);
+        this.emit('stats', this.getStats());
+        // Does NOT auto-start — user must press Start Building
       });
 
     } catch (err) {
@@ -378,6 +398,42 @@ class BotManager extends EventEmitter {
     this.log(botId, bd.status === 'done' ? `✅ Done!` : `⏹️ Stopped`);
     this.emit('stats', this.getStats());
     this._checkBuildComplete();
+  }
+
+  // Wait until bot has solid ground and valid position
+  // Prevents "Invalid move player packet" on spawn
+  async _waitForGround(bot, id) {
+    const timeout = 15000; // max 15s wait
+    const start = Date.now();
+
+    while (Date.now() - start < timeout) {
+      await new Promise(r => setTimeout(r, 250));
+
+      const pos = bot.entity?.position;
+      if (!pos) continue;
+
+      // Check position is valid (not NaN, not 0,0,0 which means not loaded)
+      if (isNaN(pos.x) || isNaN(pos.y) || isNaN(pos.z)) continue;
+      if (pos.x === 0 && pos.y === 0 && pos.z === 0) continue;
+
+      // Check chunk is loaded at bot position
+      const chunk = bot.world?.getColumnAt?.(pos);
+      if (!chunk) continue;
+
+      // Check block below exists (ground loaded)
+      try {
+        const below = bot.blockAt(pos.offset(0, -1, 0));
+        if (below !== null) {
+          this.log(id, `📦 Chunks loaded at ${Math.round(pos.x)},${Math.round(pos.y)},${Math.round(pos.z)}`);
+          // Extra safety wait — let physics settle
+          await new Promise(r => setTimeout(r, 1500));
+          return;
+        }
+      } catch (e) { /* still loading */ }
+    }
+    // Timed out but continue anyway
+    this.log(id, `⚠️ Chunk wait timed out, continuing...`, 'warn');
+    await new Promise(r => setTimeout(r, 1000));
   }
 
   // Move bot to near (wx,wy,wz) in a human-like way
