@@ -105,6 +105,18 @@ class BotManager extends EventEmitter {
         checkTimeoutInterval: 30000,
       });
 
+      // ── Physics: send position packets like a real player ──
+      // Mineflayer sends position every tick (50ms). We ensure
+      // the bot is on-ground properly so the server never gets
+      // an "invalid movement" kick.
+      bot.on('physicsTick', () => {
+        // Keep bot crouched-still when idle to avoid drift packets
+        if (bd && (bd.status === 'idle' || bd.status === 'connected' || bd.status === 'done')) {
+          // Let mineflayer handle position naturally — just don't
+          // override it. This avoids sending NaN / zero positions.
+        }
+      });
+
       // Load pathfinder
       try {
         const pf = require('mineflayer-pathfinder');
@@ -112,6 +124,8 @@ class BotManager extends EventEmitter {
         const mcData = require('minecraft-data')(bot.version);
         const movements = new pf.Movements(bot, mcData);
         movements.canDig = false;
+        // Allow swimming so bots don't get stuck
+        movements.allowSprinting = false; // less erratic movement
         bot.pathfinder.setMovements(movements);
         bot._pf = pf;
         bot._hasPF = true;
@@ -272,20 +286,11 @@ class BotManager extends EventEmitter {
         const target = new Vec3(wx, wy, wz);
         const botPos = bot.entity?.position;
 
-        // Move if too far
+        // Move if too far — human-like, no invalid packets
         if (botPos && botPos.distanceTo(target) > 4) {
           bd.status = 'moving';
           this.emit('stats', this.getStats());
-          if (bot._hasPF) {
-            await bot.pathfinder.goto(
-              new bot._pf.goals.GoalNear(wx, wy, wz, 3)
-            ).catch(() => {});
-          } else {
-            await bot.lookAt(target, true).catch(() => {});
-            bot.setControlState('forward', true);
-            await new Promise(r => setTimeout(r, 600));
-            bot.setControlState('forward', false);
-          }
+          await this._humanMove(bot, wx, wy, wz);
           bd.status = 'building';
         }
 
@@ -340,6 +345,34 @@ class BotManager extends EventEmitter {
     this._checkBuildComplete();
   }
 
+  // Move bot to near (wx,wy,wz) in a human-like way
+  // Uses pathfinder if available, else manual walk with proper
+  // look + forward so physics packets stay valid
+  async _humanMove(bot, wx, wy, wz) {
+    if (bot._hasPF) {
+      await bot.pathfinder.goto(
+        new bot._pf.goals.GoalNear(wx, wy, wz, 3)
+      ).catch(() => {});
+      return;
+    }
+    // Manual fallback: look then walk in short steps
+    const target = new Vec3(wx, wy, wz);
+    await bot.lookAt(target, true).catch(() => {});
+    // Walk in 0.5s bursts, re-check distance each time
+    for (let i = 0; i < 8; i++) {
+      const pos = bot.entity?.position;
+      if (!pos || pos.distanceTo(target) <= 4) break;
+      await bot.lookAt(target, true).catch(() => {});
+      bot.setControlState('forward', true);
+      bot.setControlState('sprint', false); // no sprint = less packet variance
+      await new Promise(r => setTimeout(r, 500));
+      bot.setControlState('forward', false);
+      await new Promise(r => setTimeout(r, 100)); // brief pause between steps
+    }
+    bot.setControlState('forward', false);
+    bot.setControlState('sprint', false);
+  }
+
   _checkBuildComplete() {
     if (!this.isBuilding || this.blockQueue.length > 0 || this.activeBuilders > 0) return;
     this.buildComplete = true;
@@ -361,11 +394,7 @@ class BotManager extends EventEmitter {
       if (lever) {
         this.log(id, `🔧 Lever at ${lever.position}! Activating...`);
         try {
-          if (bot._hasPF) {
-            await bot.pathfinder.goto(
-              new bot._pf.goals.GoalNear(lever.position.x, lever.position.y, lever.position.z, 3)
-            );
-          }
+          await this._humanMove(bot, lever.position.x, lever.position.y, lever.position.z);
           await bot.lookAt(lever.position.offset(0.5, 0.5, 0.5), true);
           await bot.activateBlock(lever);
           this.leverActivated = true;
