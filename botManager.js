@@ -82,17 +82,33 @@ class BotManager extends EventEmitter {
 
   async spawnBot(id) {
     const name = BOT_USERNAMES[id] || `Bot${id + 1}`;
-    this.log(id, `Connecting as ${name}...`);
+
+    // Track reconnect attempts
+    const existing = this.bots.get(id);
+    const attempts = existing ? (existing.attempts || 0) + 1 : 0;
+
+    if (attempts > 8) {
+      this.log(id, `❌ ${name} gave up after ${attempts} attempts. Disconnect & reconnect manually.`, 'error');
+      const bd = this.bots.get(id);
+      if (bd) bd.status = 'error';
+      this.emit('stats', this.getStats());
+      return;
+    }
+
+    this.log(id, `Connecting as ${name}... (attempt ${attempts + 1})`);
 
     this.bots.set(id, {
       name, bot: null, status: 'connecting',
-      blocksPlaced: 0, health: 20, food: 20,
-      position: null, isCreative: false, buildLoopActive: false
+      blocksPlaced: existing?.blocksPlaced || 0,
+      health: 20, food: 20,
+      position: null, isCreative: false,
+      buildLoopActive: false,
+      attempts
     });
     this.emit('stats', this.getStats());
 
-    // Stagger join - 3s apart so server doesn't get suspicious
-    await new Promise(r => setTimeout(r, id * 3000));
+    // Stagger join — 8s apart so server doesn't throttle
+    await new Promise(r => setTimeout(r, id * 8000));
 
     try {
       const bot = mineflayer.createBot({
@@ -191,14 +207,33 @@ class BotManager extends EventEmitter {
         this.log(id, `🚫 Kicked: ${r}`, 'warn');
         bd.status = 'kicked'; bd.buildLoopActive = false;
         this.emit('stats', this.getStats());
-        setTimeout(() => this.spawnBot(id), 10000);
+
+        // Throttle detected — wait much longer
+        const isThrottle = r && (
+          r.toLowerCase().includes('throttl') ||
+          r.toLowerCase().includes('wait') ||
+          r.toLowerCase().includes('too many') ||
+          r.toLowerCase().includes('slow down')
+        );
+        const baseDelay = isThrottle ? 45000 : 15000;
+        // Add extra stagger per bot id so they don't all reconnect at once
+        const delay = baseDelay + (id * 8000);
+        this.log(id, `⏳ Reconnecting in ${Math.round(delay/1000)}s...`);
+        setTimeout(() => {
+          if (this.bots.has(id)) this.spawnBot(id);
+        }, delay);
       });
 
       bot.on('end', reason => {
         this.log(id, `🔌 Disconnected: ${reason}`, 'warn');
         bd.status = 'disconnected'; bd.buildLoopActive = false;
         this.emit('stats', this.getStats());
-        setTimeout(() => this.spawnBot(id), 5000);
+        // Staggered reconnect — not all at once
+        const delay = 20000 + (id * 6000);
+        this.log(id, `⏳ Reconnecting in ${Math.round(delay/1000)}s...`);
+        setTimeout(() => {
+          if (this.bots.has(id)) this.spawnBot(id);
+        }, delay);
       });
 
       bot.once('spawn', async () => {
