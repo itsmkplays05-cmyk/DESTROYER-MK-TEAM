@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🏗️ Schematic Builder Panel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.min.js"></script>
+<style>
+:root{--bg:#0d0d12;--card:#16161f;--border:#252535;--accent:#7c5cff;--accent2:#00d4aa;--danger:#ff4f5a;--warn:#ffaa00;--ok:#00cc77;--text:#dde0f0;--muted:#666}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+header{background:var(--card);border-bottom:2px solid var(--accent);padding:14px 20px;display:flex;align-items:center;gap:10px}
+header h1{font-size:1.2rem;font-weight:800}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--danger);flex-shrink:0}
+.dot.on{background:var(--ok);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.hstatus{margin-left:auto;font-size:.8rem;color:var(--muted)}
+
+.wrap{display:grid;grid-template-columns:300px 1fr;gap:14px;padding:14px;max-width:1500px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{font-size:.75rem;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:12px}
+
+label{display:block;font-size:.75rem;color:var(--muted);margin-bottom:3px}
+input,select{width:100%;background:#0a0a10;border:1px solid var(--border);color:var(--text);padding:7px 9px;border-radius:6px;font-size:.85rem;margin-bottom:9px}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+
+button{padding:8px 14px;border:none;border-radius:7px;cursor:pointer;font-size:.82rem;font-weight:700;width:100%;margin-bottom:6px;transition:.15s}
+.bp{background:var(--accent);color:#fff}.bp:hover{background:#9472ff}
+.bs{background:var(--ok);color:#000}.bs:hover{background:#00ee88}
+.bd{background:var(--danger);color:#fff}.bd:hover{background:#ff6670}
+.bw{background:var(--warn);color:#000}.bw:hover{background:#ffc200}
+.bg{background:#1e1e2e;color:var(--text)}.bg:hover{background:#282838}
+.bsm{padding:4px 10px;font-size:.74rem;width:auto;margin:0}
+
+.scinfo{background:#0a0a14;border:1px solid var(--accent2);border-radius:7px;padding:10px;margin-bottom:10px;font-size:.8rem;display:none}
+.scinfo .scn{color:var(--accent2);font-weight:700;margin-bottom:3px}
+.scinfo .scd{color:var(--muted)}
+
+.prog-wrap{margin:8px 0}
+.prog-bar{background:#0a0a14;border-radius:20px;height:12px;overflow:hidden}
+.prog-fill{background:linear-gradient(90deg,var(--accent),var(--accent2));height:100%;border-radius:20px;transition:width .8s}
+.prog-label{font-size:.74rem;color:var(--muted);text-align:center;margin-top:4px}
+
+.bot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-bottom:12px}
+.bc{background:#0d0d18;border:1px solid var(--border);border-radius:8px;padding:11px}
+.bc.connected,.bc.idle{border-color:var(--ok)}
+.bc.building,.bc.moving{border-color:var(--accent)}
+.bc.dead,.bc.error,.bc.kicked{border-color:var(--danger)}
+.bc.done{border-color:var(--accent2)}
+.bc.paused{border-color:var(--warn)}
+.bname{font-size:.82rem;font-weight:700;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bst{font-size:.7rem;padding:1px 7px;border-radius:20px;display:inline-block;margin-bottom:5px}
+.bst.connected,.bst.idle,.bst.respawned{background:#00cc7733;color:var(--ok)}
+.bst.building,.bst.moving{background:#7c5cff33;color:var(--accent)}
+.bst.dead,.bst.error,.bst.kicked{background:#ff4f5a33;color:var(--danger)}
+.bst.connecting{background:#ffaa0033;color:var(--warn)}
+.bst.done{background:#00d4aa33;color:var(--accent2)}
+.bst.paused,.bst.stopped{background:#66666633;color:var(--muted)}
+.binfo{font-size:.72rem;color:var(--muted);margin-top:3px}
+.creative-badge{font-size:.65rem;background:#ff99ff33;color:#ff99ff;border-radius:4px;padding:1px 5px;display:inline-block;margin-left:4px}
+
+#logBox{background:#07070e;border:1px solid var(--border);border-radius:7px;height:300px;overflow-y:auto;padding:9px;font-family:Consolas,'Courier New',monospace;font-size:.74rem;line-height:1.6}
+.le{margin-bottom:1px}
+.le .lt{color:#333;margin-right:6px}
+.le .lid{color:var(--accent);margin-right:6px;font-weight:700}
+.le.warn .lm{color:var(--warn)}
+.le.error .lm{color:var(--danger)}
+.le.info .lm{color:var(--text)}
+
+.upload-zone{border:2px dashed var(--border);border-radius:8px;padding:18px;text-align:center;cursor:pointer;margin-bottom:10px;transition:.2s}
+.upload-zone:hover,.upload-zone.ov{border-color:var(--accent);background:#7c5cff11}
+.upload-zone p{font-size:.76rem;color:var(--muted);margin-top:5px}
+.upload-zone input{display:none}
+
+.alert{padding:7px 11px;border-radius:6px;font-size:.8rem;margin-bottom:8px;display:none}
+.alert.err{background:#ff4f5a22;border:1px solid var(--danger);color:var(--danger);display:block}
+.alert.ok{background:#00cc7722;border:1px solid var(--ok);color:var(--ok);display:block}
+
+.complete-banner{background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;padding:16px;text-align:center;font-size:1.1rem;font-weight:800;margin-bottom:14px;display:none}
+
+@media(max-width:780px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>🏗️ Schematic Builder Panel</h1>
+  <span class="hstatus" id="hst">Offline</span>
+</header>
+
+<div class="wrap">
+<!-- LEFT -->
+<div>
+  <div id="alertBox" class="alert"></div>
+
+  <!-- Server -->
+  <div class="card">
+    <h2>⚙️ Server</h2>
+    <label>Server IP</label>
+    <input id="host" placeholder="play.example.com"/>
+    <div class="g2">
+      <div><label>Port</label><input id="port" type="number" value="25565"/></div>
+      <div><label>Bots (1-5)</label><input id="numBots" type="number" value="5" min="1" max="5"/></div>
+    </div>
+    <label>MC Version (blank = auto)</label>
+    <input id="version" placeholder="1.20.1"/>
+    <button class="bs" onclick="connectBots()">🔌 Connect Bots</button>
+    <button class="bd" onclick="disconnectBots()">❌ Disconnect</button>
+  </div>
+
+  <!-- Schematic Chooser -->
+  <div class="card">
+    <h2>📦 Schematic</h2>
+
+    <label>Choose from /schematics folder</label>
+    <select id="schemSelect" onchange="loadSelected()">
+      <option value="">-- Select --</option>
+    </select>
+
+    <div class="upload-zone" id="upZone" onclick="document.getElementById('sf').click()">
+      <div style="font-size:1.8rem">📂</div>
+      <strong style="font-size:.85rem">Upload new .schem</strong>
+      <p>Click or drag & drop<br>Saves to schematics folder</p>
+      <input type="file" id="sf" accept=".schem" onchange="uploadSchem(this)"/>
+    </div>
+
+    <div id="scinfo" class="scinfo">
+      <div class="scn" id="scn">—</div>
+      <div class="scd" id="scd">—</div>
+    </div>
+  </div>
+
+  <!-- Origin + Bounding Box -->
+  <div class="card">
+    <h2>📍 Build Position</h2>
+    <label>Origin (corner where build starts)</label>
+    <div class="g3">
+      <div><label>X</label><input id="ox" type="number" value="0"/></div>
+      <div><label>Y</label><input id="oy" type="number" value="64"/></div>
+      <div><label>Z</label><input id="oz" type="number" value="0"/></div>
+    </div>
+
+    <label style="margin-top:4px">Bounding Box (optional limit)</label>
+    <div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">Leave blank to build full schematic</div>
+    <div class="g3">
+      <div><label>X1</label><input id="bx1" type="number" placeholder="min X"/></div>
+      <div><label>Y1</label><input id="by1" type="number" placeholder="min Y"/></div>
+      <div><label>Z1</label><input id="bz1" type="number" placeholder="min Z"/></div>
+    </div>
+    <div class="g3">
+      <div><label>X2</label><input id="bx2" type="number" placeholder="max X"/></div>
+      <div><label>Y2</label><input id="by2" type="number" placeholder="max Y"/></div>
+      <div><label>Z2</label><input id="bz2" type="number" placeholder="max Z"/></div>
+    </div>
+    <button class="bp" onclick="saveOrigin()">📍 Save Position</button>
+  </div>
+
+  <!-- Build Controls -->
+  <div class="card">
+    <h2>🏗️ Build</h2>
+    <button class="bs" onclick="startBuild()">▶️ Start Building</button>
+    <button class="bw" onclick="pauseBuild()">⏸️ Pause</button>
+    <button class="bp" onclick="resumeBuild()">▶️ Resume</button>
+  </div>
+</div>
+
+<!-- RIGHT -->
+<div>
+  <!-- Complete banner -->
+  <div id="completeBanner" class="complete-banner">
+    🎉 BUILD COMPLETE! All blocks placed!
+  </div>
+
+  <!-- Progress -->
+  <div class="card" id="progCard" style="display:none">
+    <h2>📊 Progress</h2>
+    <div class="prog-wrap">
+      <div class="prog-bar"><div class="prog-fill" id="pf" style="width:0%"></div></div>
+      <div class="prog-label" id="pl">0 / 0</div>
+    </div>
+  </div>
+
+  <!-- Bots -->
+  <div class="card">
+    <h2>🤖 Bots</h2>
+    <div class="bot-grid" id="botGrid">
+      <div style="color:var(--muted);font-size:.82rem">Connect bots to see status...</div>
+    </div>
+  </div>
+
+  <!-- Logs -->
+  <div class="card">
+    <h2>📜 Console</h2>
+    <div id="logBox"></div>
+    <button class="bg bsm" style="margin-top:7px" onclick="document.getElementById('logBox').innerHTML=''">Clear</button>
+  </div>
+</div>
+</div>
+
+<script>
+const socket = io();
+let schemList = [];
+
+socket.on('connect', fetchStatus);
+socket.on('stats', updateStats);
+socket.on('log', addLog);
+socket.on('logs', arr => arr.slice().reverse().forEach(addLog));
+socket.on('status', applyStatus);
+socket.on('buildComplete', () => {
+  document.getElementById('completeBanner').style.display = 'block';
+  setTimeout(() => document.getElementById('completeBanner').style.display = 'none', 10000);
+});
+
+async function fetchStatus(){
+  const r = await fetch('/api/status').then(r=>r.json());
+  applyStatus(r);
+  if(r.stats) updateStats(r.stats);
+}
+
+function applyStatus(d){
+  if(d.config) applyConfig(d.config);
+  if(d.schematics){
+    schemList = d.schematics;
+    updateSchemSelect();
+  }
+  if(d.loadedSchem) showSchemInfo(d.loadedSchem.info, d.loadedSchem.name);
+  setConnected(d.connected);
+}
+
+function applyConfig(c){
+  if(c.host) V('host',c.host);
+  V('port',c.port); V('numBots',c.numBots);
+  V('ox',c.originX); V('oy',c.originY); V('oz',c.originZ);
+  if(c.boundMin){ V('bx1',c.boundMin.x); V('by1',c.boundMin.y); V('bz1',c.boundMin.z); }
+  if(c.boundMax){ V('bx2',c.boundMax.x); V('by2',c.boundMax.y); V('bz2',c.boundMax.z); }
+}
+
+function V(id,val){ if(val!==undefined&&val!==null) document.getElementById(id).value=val; }
+
+function updateSchemSelect(){
+  const sel = document.getElementById('schemSelect');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">-- Select schematic --</option>';
+  schemList.forEach(n=>{
+    const o=document.createElement('option');
+    o.value=n; o.textContent=n;
+    if(n===cur) o.selected=true;
+    sel.appendChild(o);
+  });
+}
+
+function setConnected(on){
+  document.getElementById('dot').className = 'dot'+(on?' on':'');
+  document.getElementById('hst').textContent = on?'Connected':'Offline';
+}
+
+function showSchemInfo(info, name){
+  document.getElementById('scinfo').style.display='block';
+  document.getElementById('scn').textContent=name;
+  document.getElementById('scd').textContent=
+    `${info.width} × ${info.height} × ${info.length}  |  ${info.totalBlocks.toLocaleString()} blocks`;
+}
+
+function updateStats(s){
+  setConnected(true);
+  const grid = document.getElementById('botGrid');
+  grid.innerHTML='';
+  for(const [id,b] of Object.entries(s.bots)){
+    const c=document.createElement('div');
+    c.className=`bc ${b.status}`;
+    const pos = b.position ? `${b.position.x}, ${b.position.y}, ${b.position.z}` : '—';
+    const creative = b.isCreative ? '<span class="creative-badge">🎨 Creative</span>' : '';
+    c.innerHTML=`
+      <div class="bname">🤖 ${b.name||'Bot'+id}${creative}</div>
+      <span class="bst ${b.status}">${b.status}</span>
+      <div class="binfo">❤️ ${b.health??'?'}  🍖 ${b.food??'?'}</div>
+      <div class="binfo">📦 ${b.blocksPlaced} placed</div>
+      <div class="binfo" style="font-size:.68rem">📍 ${pos}</div>
+    `;
+    grid.appendChild(c);
+  }
+  if(s.totalBlocks>0){
+    document.getElementById('progCard').style.display='block';
+    const pct=Math.round((s.blocksPlaced/s.totalBlocks)*100);
+    document.getElementById('pf').style.width=pct+'%';
+    document.getElementById('pl').textContent=
+      `${s.blocksPlaced.toLocaleString()} / ${s.totalBlocks.toLocaleString()} blocks (${pct}%)`+
+      (s.leverActivated?' ✅ Lever ON':'');
+  }
+}
+
+function addLog(e){
+  const box=document.getElementById('logBox');
+  const d=document.createElement('div');
+  d.className=`le ${e.level}`;
+  const t=new Date(e.time).toLocaleTimeString();
+  d.innerHTML=`<span class="lt">${t}</span><span class="lid">[${e.botId}]</span><span class="lm">${esc(e.message)}</span>`;
+  box.insertBefore(d,box.firstChild);
+  while(box.children.length>300) box.removeChild(box.lastChild);
+}
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function alert2(msg,type='err'){
+  const b=document.getElementById('alertBox');
+  b.className='alert '+type; b.textContent=msg;
+  setTimeout(()=>b.className='alert',4000);
+}
+
+async function post(url,body={}){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return r.json();
+}
+
+async function connectBots(){
+  const host=document.getElementById('host').value.trim();
+  if(!host) return alert2('Enter Server IP!');
+  await saveOrigin();
+  const d=await post('/api/connect');
+  if(d.error) alert2(d.error); else alert2(d.message,'ok');
+}
+
+async function disconnectBots(){
+  await post('/api/disconnect');
+  setConnected(false);
+  document.getElementById('botGrid').innerHTML='<div style="color:var(--muted);font-size:.82rem">Disconnected</div>';
+}
+
+async function saveOrigin(){
+  const bx1=document.getElementById('bx1').value;
+  const by1=document.getElementById('by1').value;
+  const bz1=document.getElementById('bz1').value;
+  const bx2=document.getElementById('bx2').value;
+  const by2=document.getElementById('by2').value;
+  const bz2=document.getElementById('bz2').value;
+
+  const boundMin = (bx1&&by1&&bz1) ? {x:+bx1,y:+by1,z:+bz1} : null;
+  const boundMax = (bx2&&by2&&bz2) ? {x:+bx2,y:+by2,z:+bz2} : null;
+
+  await post('/api/config',{
+    host: document.getElementById('host').value.trim(),
+    port: +document.getElementById('port').value,
+    numBots: +document.getElementById('numBots').value,
+    version: document.getElementById('version').value||false,
+    originX: +document.getElementById('ox').value,
+    originY: +document.getElementById('oy').value,
+    originZ: +document.getElementById('oz').value,
+    boundMin, boundMax
+  });
+  alert2('Settings saved!','ok');
+}
+
+async function loadSelected(){
+  const name=document.getElementById('schemSelect').value;
+  if(!name) return;
+  const d=await post('/api/schem/load',{name});
+  if(d.error) alert2(d.error);
+  else { showSchemInfo(d.info,name); alert2(`Loaded ${name}!`,'ok'); }
+}
+
+async function uploadSchem(input){
+  const file=input.files[0];
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=async e=>{
+    const data=e.target.result.split(',')[1];
+    alert2('Uploading...','ok');
+    const d=await post('/api/schem/upload',{data,filename:file.name});
+    if(d.error) alert2(d.error);
+    else {
+      schemList.push(d.name);
+      updateSchemSelect();
+      document.getElementById('schemSelect').value=d.name;
+      showSchemInfo(d.info,d.name);
+      alert2(`Uploaded & loaded: ${d.name}`,'ok');
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+async function startBuild(){
+  const d=await post('/api/build/start');
+  if(d.error) alert2(d.error); else alert2('Building started!','ok');
+}
+async function pauseBuild(){ await post('/api/build/pause'); alert2('Paused','ok'); }
+async function resumeBuild(){ await post('/api/build/resume'); alert2('Resumed!','ok'); }
+
+// Drag & drop upload
+const uz=document.getElementById('upZone');
+uz.addEventListener('dragover',e=>{e.preventDefault();uz.classList.add('ov')});
+uz.addEventListener('dragleave',()=>uz.classList.remove('ov'));
+uz.addEventListener('drop',e=>{
+  e.preventDefault(); uz.classList.remove('ov');
+  const f=e.dataTransfer.files[0];
+  if(f){ const inp=document.getElementById('sf'); const dt=new DataTransfer(); dt.items.add(f); inp.files=dt.files; uploadSchem(inp); }
+});
+</script>
+</body>
+</html>
