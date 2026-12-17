@@ -1,401 +1,132 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>🏗️ Schematic Builder Panel</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.min.js"></script>
+<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ITS Swarm Builder</title>
 <style>
-:root{--bg:#0d0d12;--card:#16161f;--border:#252535;--accent:#7c5cff;--accent2:#00d4aa;--danger:#ff4f5a;--warn:#ffaa00;--ok:#00cc77;--text:#dde0f0;--muted:#666}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
-header{background:var(--card);border-bottom:2px solid var(--accent);padding:14px 20px;display:flex;align-items:center;gap:10px}
-header h1{font-size:1.2rem;font-weight:800}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--danger);flex-shrink:0}
-.dot.on{background:var(--ok);animation:pulse 2s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
-.hstatus{margin-left:auto;font-size:.8rem;color:var(--muted)}
-
-.wrap{display:grid;grid-template-columns:300px 1fr;gap:14px;padding:14px;max-width:1500px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px}
-.card h2{font-size:.75rem;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:12px}
-
-label{display:block;font-size:.75rem;color:var(--muted);margin-bottom:3px}
-input,select{width:100%;background:#0a0a10;border:1px solid var(--border);color:var(--text);padding:7px 9px;border-radius:6px;font-size:.85rem;margin-bottom:9px}
-input:focus,select:focus{outline:none;border-color:var(--accent)}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
-
-button{padding:8px 14px;border:none;border-radius:7px;cursor:pointer;font-size:.82rem;font-weight:700;width:100%;margin-bottom:6px;transition:.15s}
-.bp{background:var(--accent);color:#fff}.bp:hover{background:#9472ff}
-.bs{background:var(--ok);color:#000}.bs:hover{background:#00ee88}
-.bd{background:var(--danger);color:#fff}.bd:hover{background:#ff6670}
-.bw{background:var(--warn);color:#000}.bw:hover{background:#ffc200}
-.bg{background:#1e1e2e;color:var(--text)}.bg:hover{background:#282838}
-.bsm{padding:4px 10px;font-size:.74rem;width:auto;margin:0}
-
-.scinfo{background:#0a0a14;border:1px solid var(--accent2);border-radius:7px;padding:10px;margin-bottom:10px;font-size:.8rem;display:none}
-.scinfo .scn{color:var(--accent2);font-weight:700;margin-bottom:3px}
-.scinfo .scd{color:var(--muted)}
-
-.prog-wrap{margin:8px 0}
-.prog-bar{background:#0a0a14;border-radius:20px;height:12px;overflow:hidden}
-.prog-fill{background:linear-gradient(90deg,var(--accent),var(--accent2));height:100%;border-radius:20px;transition:width .8s}
-.prog-label{font-size:.74rem;color:var(--muted);text-align:center;margin-top:4px}
-
-.bot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-bottom:12px}
-.bc{background:#0d0d18;border:1px solid var(--border);border-radius:8px;padding:11px}
-.bc.connected,.bc.idle{border-color:var(--ok)}
-.bc.building,.bc.moving{border-color:var(--accent)}
-.bc.dead,.bc.error,.bc.kicked{border-color:var(--danger)}
-.bc.done{border-color:var(--accent2)}
-.bc.paused{border-color:var(--warn)}
-.bname{font-size:.82rem;font-weight:700;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bst{font-size:.7rem;padding:1px 7px;border-radius:20px;display:inline-block;margin-bottom:5px}
-.bst.connected,.bst.idle,.bst.respawned{background:#00cc7733;color:var(--ok)}
-.bst.building,.bst.moving{background:#7c5cff33;color:var(--accent)}
-.bst.dead,.bst.error,.bst.kicked{background:#ff4f5a33;color:var(--danger)}
-.bst.connecting{background:#ffaa0033;color:var(--warn)}
-.bst.done{background:#00d4aa33;color:var(--accent2)}
-.bst.paused,.bst.stopped{background:#66666633;color:var(--muted)}
-.binfo{font-size:.72rem;color:var(--muted);margin-top:3px}
-.creative-badge{font-size:.65rem;background:#ff99ff33;color:#ff99ff;border-radius:4px;padding:1px 5px;display:inline-block;margin-left:4px}
-
-#logBox{background:#07070e;border:1px solid var(--border);border-radius:7px;height:300px;overflow-y:auto;padding:9px;font-family:Consolas,'Courier New',monospace;font-size:.74rem;line-height:1.6}
-.le{margin-bottom:1px}
-.le .lt{color:#333;margin-right:6px}
-.le .lid{color:var(--accent);margin-right:6px;font-weight:700}
-.le.warn .lm{color:var(--warn)}
-.le.error .lm{color:var(--danger)}
-.le.info .lm{color:var(--text)}
-
-.upload-zone{border:2px dashed var(--border);border-radius:8px;padding:18px;text-align:center;cursor:pointer;margin-bottom:10px;transition:.2s}
-.upload-zone:hover,.upload-zone.ov{border-color:var(--accent);background:#7c5cff11}
-.upload-zone p{font-size:.76rem;color:var(--muted);margin-top:5px}
-.upload-zone input{display:none}
-
-.alert{padding:7px 11px;border-radius:6px;font-size:.8rem;margin-bottom:8px;display:none}
-.alert.err{background:#ff4f5a22;border:1px solid var(--danger);color:var(--danger);display:block}
-.alert.ok{background:#00cc7722;border:1px solid var(--ok);color:var(--ok);display:block}
-
-.complete-banner{background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;padding:16px;text-align:center;font-size:1.1rem;font-weight:800;margin-bottom:14px;display:none}
-
-@media(max-width:780px){.wrap{grid-template-columns:1fr}}
-</style>
-</head>
-<body>
-<header>
-  <span class="dot" id="dot"></span>
-  <h1>🏗️ Schematic Builder Panel</h1>
-  <span class="hstatus" id="hst">Offline</span>
-</header>
-
-<div class="wrap">
-<!-- LEFT -->
-<div>
-  <div id="alertBox" class="alert"></div>
-
-  <!-- Server -->
-  <div class="card">
-    <h2>⚙️ Server</h2>
-    <label>Server IP</label>
-    <input id="host" placeholder="play.example.com"/>
-    <div class="g2">
-      <div><label>Port</label><input id="port" type="number" value="25565"/></div>
-      <div><label>Bots (1-5)</label><input id="numBots" type="number" value="5" min="1" max="5"/></div>
-    </div>
-    <label>MC Version (blank = auto)</label>
-    <input id="version" placeholder="1.20.1"/>
-    <button class="bs" onclick="connectBots()">🔌 Connect Bots</button>
-    <button class="bd" onclick="disconnectBots()">❌ Disconnect</button>
-  </div>
-
-  <!-- Schematic Chooser -->
-  <div class="card">
-    <h2>📦 Schematic</h2>
-
-    <label>Choose from /schematics folder</label>
-    <select id="schemSelect" onchange="loadSelected()">
-      <option value="">-- Select --</option>
-    </select>
-
-    <div class="upload-zone" id="upZone" onclick="document.getElementById('sf').click()">
-      <div style="font-size:1.8rem">📂</div>
-      <strong style="font-size:.85rem">Upload new .schem</strong>
-      <p>Click or drag & drop<br>Saves to schematics folder</p>
-      <input type="file" id="sf" accept=".schem" onchange="uploadSchem(this)"/>
-    </div>
-
-    <div id="scinfo" class="scinfo">
-      <div class="scn" id="scn">—</div>
-      <div class="scd" id="scd">—</div>
-    </div>
-  </div>
-
-  <!-- Origin + Bounding Box -->
-  <div class="card">
-    <h2>📍 Build Position</h2>
-    <label>Origin (corner where build starts)</label>
-    <div class="g3">
-      <div><label>X</label><input id="ox" type="number" value="0"/></div>
-      <div><label>Y</label><input id="oy" type="number" value="64"/></div>
-      <div><label>Z</label><input id="oz" type="number" value="0"/></div>
-    </div>
-
-    <label style="margin-top:4px">Bounding Box (optional limit)</label>
-    <div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">Leave blank to build full schematic</div>
-    <div class="g3">
-      <div><label>X1</label><input id="bx1" type="number" placeholder="min X"/></div>
-      <div><label>Y1</label><input id="by1" type="number" placeholder="min Y"/></div>
-      <div><label>Z1</label><input id="bz1" type="number" placeholder="min Z"/></div>
-    </div>
-    <div class="g3">
-      <div><label>X2</label><input id="bx2" type="number" placeholder="max X"/></div>
-      <div><label>Y2</label><input id="by2" type="number" placeholder="max Y"/></div>
-      <div><label>Z2</label><input id="bz2" type="number" placeholder="max Z"/></div>
-    </div>
-    <button class="bp" onclick="saveOrigin()">📍 Save Position</button>
-  </div>
-
-  <!-- Build Controls -->
-  <div class="card">
-    <h2>🏗️ Build</h2>
-    <button class="bs" onclick="startBuild()">▶️ Start Building</button>
-    <button class="bw" onclick="pauseBuild()">⏸️ Pause</button>
-    <button class="bp" onclick="resumeBuild()">▶️ Resume</button>
-  </div>
-</div>
-
-<!-- RIGHT -->
-<div>
-  <!-- Complete banner -->
-  <div id="completeBanner" class="complete-banner">
-    🎉 BUILD COMPLETE! All blocks placed!
-  </div>
-
-  <!-- Progress -->
-  <div class="card" id="progCard" style="display:none">
-    <h2>📊 Progress</h2>
-    <div class="prog-wrap">
-      <div class="prog-bar"><div class="prog-fill" id="pf" style="width:0%"></div></div>
-      <div class="prog-label" id="pl">0 / 0</div>
-    </div>
-  </div>
-
-  <!-- Bots -->
-  <div class="card">
-    <h2>🤖 Bots</h2>
-    <div class="bot-grid" id="botGrid">
-      <div style="color:var(--muted);font-size:.82rem">Connect bots to see status...</div>
-    </div>
-  </div>
-
-  <!-- Logs -->
-  <div class="card">
-    <h2>📜 Console</h2>
-    <div id="logBox"></div>
-    <button class="bg bsm" style="margin-top:7px" onclick="document.getElementById('logBox').innerHTML=''">Clear</button>
-  </div>
-</div>
-</div>
-
+:root{--bg:#0e1116;--card:#171c24;--card2:#1e2530;--line:#2a3340;--tx:#e6edf3;--mu:#8b98a8;--ac:#4ea1ff;--ok:#3fb950;--wa:#d29922;--er:#f85149}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif;padding-bottom:70px}
+header{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header img{width:34px;height:34px;border-radius:8px}header b{font-size:16px}header small{color:var(--mu);display:block;font-size:11px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);z-index:6;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;color:var(--mu);padding:10px 2px;font-size:12px}nav button.on{color:var(--ac);font-weight:700}
+main{padding:10px;max-width:900px;margin:auto}.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+h3{margin:0 0 8px;font-size:14px;color:var(--ac)}label{display:block;color:var(--mu);font-size:12px;margin:8px 0 3px}
+input,select,textarea{width:100%;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
+input[type=checkbox]{width:auto}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:70px}
+button.b{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 12px;font-weight:600;font-size:13px}button.b.g{background:var(--ok)}button.b.r{background:var(--er)}button.b.y{background:var(--wa);color:#000}button.b.n{background:var(--card2);color:var(--tx);border:1px solid var(--line)}
+button.b.s{padding:6px 9px;font-size:12px}.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;background:var(--card2);color:var(--mu)}.pill.online{background:#12351c;color:var(--ok)}.pill.connecting,.pill.reconnecting{background:#3a2d0a;color:var(--wa)}
+.bot{display:grid;gap:4px}.bot .t{display:flex;justify-content:space-between;align-items:center}.kv{color:var(--mu);font-size:12px}.kv b{color:var(--tx);font-weight:500}
+.bar{height:12px;background:var(--card2);border-radius:99px;overflow:hidden;margin:8px 0}.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),var(--ok));width:0}
+#log{background:#090c10;border:1px solid var(--line);border-radius:8px;height:55vh;overflow:auto;padding:8px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+#log .err{color:var(--er)}#log .warn{color:var(--wa)}#log .ok{color:var(--ok)}#log .chat{color:#c9a7ff}#log .cmd{color:var(--ac)}#log .sys{color:#79c0ff}
+.mat{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:12px;max-height:200px;overflow:auto}.mat span:nth-child(even){color:var(--mu);text-align:right}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20;padding:20px}#modal .card{max-width:420px;width:100%;border-color:var(--er)}
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}#login .card{max-width:340px;width:100%}
+.warn{color:var(--wa);font-size:12px}
+</style></head><body>
+<header><img src="/logo" onerror="this.style.display='none'"><div style="flex:1"><b id="ttl">ITS Swarm Builder</b><small id="sub">connecting…</small></div><span class="pill" id="runpill">idle</span></header>
+<main>
+<section class="tab on" id="t-bots">
+ <div class="card"><h3>5 Bots</h3><div class="btns"><button class="b g" onclick="grp('startall')">▶ Join All</button><button class="b r" onclick="grp('stopall')">■ Leave All</button><button class="b n" onclick="bact({action:'regroup',i:0})">⇢ Sab Player 1 ke paas</button><button class="b y" onclick="api('/api/swarm/stop',{})">⛔ Stop Job</button></div>
+ <div class="kv" style="margin-top:6px">Password jis se sab bots login/register karte hain: <b id="pw1">-</b></div></div>
+ <div id="bots"></div>
+ <div class="card"><h3>Bot ko bhejo / bulao</h3><div class="row"><select id="sb"></select><input id="gx" placeholder="X" inputmode="numeric"><input id="gy" placeholder="Y" inputmode="numeric"><input id="gz" placeholder="Z" inputmode="numeric"></div><div class="btns"><button class="b" onclick="bact({action:'goto',i:+sb.value,x:gx.value,y:gy.value,z:gz.value})">Yaha jao</button></div>
+ <label>Ek bot dusre ke paas aaye</label><div class="row"><select id="cf"></select><select id="ct"></select></div><div class="btns"><button class="b" onclick="bact({action:'come',i:+cf.value,target:+ct.value})">Aa jao</button></div>
+ <label>Creative bot se saaman dilwao (creative bot → dusre bot)</label><div class="row"><select id="gf"></select><select id="gt"></select><input id="gi" placeholder="item e.g. oak_planks"><input id="gc" placeholder="count" value="64"></div><div class="btns"><button class="b" onclick="bact({action:'give',i:+gf.value,target:+gt.value,item:gi.value,count:+gc.value})">Saaman do</button></div></div>
+</section>
+<section class="tab" id="t-build">
+ <div class="card"><h3>Schematic</h3><input type="file" id="file" accept=".schem,.litematic,.schematic,.nbt"><div class="btns"><button class="b" onclick="upload()">⬆ Upload</button></div>
+ <label>Saved schematics</label><div class="row"><select id="files"></select><button class="b n" style="flex:0" onclick="api('/api/swarm/select',{name:files.value}).then(r=>r.ok&&msg('Loaded'))">Load</button></div>
+ <div id="sinfo" class="kv" style="margin-top:8px">Koi schematic loaded nahi</div><details><summary class="kv">Materials list</summary><div class="mat" id="mats"></div></details></div>
+ <div class="card"><h3>Kahan banana hai</h3><div class="row"><label style="flex:100%"><input type="radio" name="org" value="spawn" checked> Jahan bots spawn hue (Player 1 ki jagah)</label><label style="flex:100%"><input type="radio" name="org" value="xyz"> Coordinates</label></div>
+ <div class="row"><input id="ox" placeholder="X"><input id="oy" placeholder="Y"><input id="oz" placeholder="Z"></div><div class="btns"><button class="b n s" onclick="useP1('o')">Player 1 ki position bharo</button></div>
+ <label>Mode</label><select id="bmode"><option value="auto">Auto (jo gamemode abhi hai; spectator ho to poochega)</option><option value="creative">Creative (creative se items)</option><option value="survival">Survival (grind karke)</option></select>
+ <label><input type="checkbox" id="op" checked> Bots OP hain (exact block states /setblock se theek karenge)</label>
+ <div class="btns"><button class="b g" onclick="startBuild()">🏗 START BUILDING</button><button class="b y" onclick="api('/api/swarm/pause',{value:true})">⏸</button><button class="b n" onclick="api('/api/swarm/pause',{value:false})">▶</button><button class="b r" onclick="api('/api/swarm/stop',{})">■ Stop</button></div></div>
+ <div class="card"><h3>Progress</h3><div class="bar"><i id="pbar"></i></div><div class="kv" id="ptxt">-</div></div>
+</section>
+<section class="tab" id="t-plain">
+ <div class="card"><h3>Jagah plain karo</h3><div class="kv">Khali chhodo to Player 1 (spawn) ke around center me hoga.</div>
+ <div class="row"><div><label>Start X</label><input id="fx"></div><div><label>Start Z</label><input id="fz"></div><div><label>Ground Y</label><input id="fy" placeholder="auto"></div></div>
+ <div class="row"><div><label>Chaudai (X)</label><input id="fw" value="100"></div><div><label>Lambai (Z)</label><input id="fl" value="100"></div></div>
+ <div class="row"><div><label>Upar kitna saaf</label><input id="fu" value="12"></div><div><label>Neeche kitna bharna</label><input id="fd" value="6"></div></div>
+ <div class="row"><div><label>Upari block</label><input id="ff" value="dirt"></div><div><label>Gehra block</label><input id="fe" value="stone"></div></div>
+ <label>Mode</label><select id="fmode"><option value="auto">Auto</option><option value="creative">Creative</option><option value="survival">Survival</option></select>
+ <div class="btns"><button class="b n s" onclick="useP1('f')">Player 1 ke center me</button><button class="b g" onclick="startFlat()">🚜 START PLAIN</button><button class="b r" onclick="api('/api/swarm/stop',{})">■ Stop</button></div></div>
+ <div class="card"><h3>Progress</h3><div class="bar"><i id="pbar2"></i></div><div class="kv" id="ptxt2">-</div></div>
+</section>
+<section class="tab" id="t-grind">
+ <div class="card"><h3>Grinding (survival)</h3><div class="kv">Spawn se door jaake saath me grind karte hain. Nether ka saaman nether se, End ka End se. End lock ho to error aayega (skip/stop).</div>
+ <label>Items (item:count, comma se)</label><textarea id="gitems" rows="3" placeholder="oak_log:128, cobblestone:256"></textarea>
+ <label><input type="checkbox" id="gsch"> Loaded schematic ka poora material bhi</label>
+ <label>Spawn se kitni door (blocks)</label><input id="gdist" value="100">
+ <div class="btns"><button class="b g" onclick="startGrind()">⛏ START GRIND</button><button class="b r" onclick="api('/api/swarm/stop',{})">■ Stop</button></div></div>
+ <div class="card"><h3>Coordinates (optional)</h3>
+ <label>Nether portal (x y z)</label><div class="row"><input id="npx" placeholder="X"><input id="npy" placeholder="Y"><input id="npz" placeholder="Z"></div>
+ <label>End portal (x y z)</label><div class="row"><input id="epx" placeholder="X"><input id="epy" placeholder="Y"><input id="epz" placeholder="Z"></div>
+ <label>Supply chest (x y z) - survival me saaman yaha rakhenge</label><div class="row"><input id="cx" placeholder="X"><input id="cy" placeholder="Y"><input id="cz" placeholder="Z"></div>
+ <div class="btns"><button class="b n s" onclick="useP1('c')">Chest = Player 1 ki jagah</button><button class="b" onclick="saveSwarm()">Save</button></div></div>
+</section>
+<section class="tab" id="t-setup">
+ <div class="card"><h3>Server</h3><label>IP:Port</label><input id="sip" placeholder="1.2.3.4:25565"><div class="row"><div><label>Version</label><input id="sver" placeholder="auto (khali = automatic)"></div><div><label>Auth</label><select id="sauth"><option>offline</option><option>microsoft</option></select></div></div>
+ <label>Login/Register password (sab bots yahi use karte hain)</label><input id="spw"></div>
+ <div class="card"><h3>Bot names</h3><div id="names"></div><div class="btns"><button class="b" onclick="saveCfg(false)">💾 Save</button><button class="b g" onclick="saveCfg(true)">Save + Reconnect</button></div></div>
+ <div class="card"><h3>Options</h3><label><input type="checkbox" id="sop" checked> Bots OP hain</label><label><input type="checkbox" id="sfp" checked> Hamla karne wale players se bhi ladna (team defend)</label><div class="btns"><button class="b" onclick="saveSwarm()">Save options</button></div></div>
+</section>
+<section class="tab" id="t-con">
+ <div class="card"><h3>Console</h3><select id="csrc" onchange="resetLog()"></select><div id="log" style="margin-top:8px"></div><div class="row" style="margin-top:8px"><input id="cin" placeholder="chat / /command / !help" onkeydown="if(event.key==='Enter')sendC()"><button class="b" style="flex:0" onclick="sendC()">Send</button></div></div>
+</section>
+</main>
+<div id="modal"><div class="card"><h3 style="color:var(--er)">⚠ Input chahiye</h3><div id="mtxt" style="margin-bottom:10px"></div><div class="btns" id="mbtn"></div></div></div>
+<div id="login"><div class="card"><h3>Panel password</h3><input type="password" id="lpw" onkeydown="if(event.key==='Enter')doLogin()"><div class="btns"><button class="b" onclick="doLogin()">Login</button></div></div></div>
+<nav id="nav"></nav>
 <script>
-const socket = io();
-let schemList = [];
-
-socket.on('connect', fetchStatus);
-socket.on('stats', updateStats);
-socket.on('log', addLog);
-socket.on('logs', arr => arr.slice().reverse().forEach(addLog));
-socket.on('status', applyStatus);
-socket.on('buildComplete', () => {
-  document.getElementById('completeBanner').style.display = 'block';
-  setTimeout(() => document.getElementById('completeBanner').style.display = 'none', 10000);
-});
-
-async function fetchStatus(){
-  const r = await fetch('/api/status').then(r=>r.json());
-  applyStatus(r);
-  if(r.stats) updateStats(r.stats);
-}
-
-function applyStatus(d){
-  if(d.config) applyConfig(d.config);
-  if(d.schematics){
-    schemList = d.schematics;
-    updateSchemSelect();
-  }
-  if(d.loadedSchem) showSchemInfo(d.loadedSchem.info, d.loadedSchem.name);
-  setConnected(d.connected);
-}
-
-function applyConfig(c){
-  if(c.host) V('host',c.host);
-  V('port',c.port); V('numBots',c.numBots);
-  V('ox',c.originX); V('oy',c.originY); V('oz',c.originZ);
-  if(c.boundMin){ V('bx1',c.boundMin.x); V('by1',c.boundMin.y); V('bz1',c.boundMin.z); }
-  if(c.boundMax){ V('bx2',c.boundMax.x); V('by2',c.boundMax.y); V('bz2',c.boundMax.z); }
-}
-
-function V(id,val){ if(val!==undefined&&val!==null) document.getElementById(id).value=val; }
-
-function updateSchemSelect(){
-  const sel = document.getElementById('schemSelect');
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">-- Select schematic --</option>';
-  schemList.forEach(n=>{
-    const o=document.createElement('option');
-    o.value=n; o.textContent=n;
-    if(n===cur) o.selected=true;
-    sel.appendChild(o);
-  });
-}
-
-function setConnected(on){
-  document.getElementById('dot').className = 'dot'+(on?' on':'');
-  document.getElementById('hst').textContent = on?'Connected':'Offline';
-}
-
-function showSchemInfo(info, name){
-  document.getElementById('scinfo').style.display='block';
-  document.getElementById('scn').textContent=name;
-  document.getElementById('scd').textContent=
-    `${info.width} × ${info.height} × ${info.length}  |  ${info.totalBlocks.toLocaleString()} blocks`;
-}
-
-function updateStats(s){
-  setConnected(true);
-  const grid = document.getElementById('botGrid');
-  grid.innerHTML='';
-  for(const [id,b] of Object.entries(s.bots)){
-    const c=document.createElement('div');
-    c.className=`bc ${b.status}`;
-    const pos = b.position ? `${b.position.x}, ${b.position.y}, ${b.position.z}` : '—';
-    const creative = b.isCreative ? '<span class="creative-badge">🎨 Creative</span>' : '';
-    c.innerHTML=`
-      <div class="bname">🤖 ${b.name||'Bot'+id}${creative}</div>
-      <span class="bst ${b.status}">${b.status}</span>
-      <div class="binfo">❤️ ${b.health??'?'}  🍖 ${b.food??'?'}</div>
-      <div class="binfo">📦 ${b.blocksPlaced} placed</div>
-      <div class="binfo" style="font-size:.68rem">📍 ${pos}</div>
-    `;
-    grid.appendChild(c);
-  }
-  if(s.totalBlocks>0){
-    document.getElementById('progCard').style.display='block';
-    const pct=Math.round((s.blocksPlaced/s.totalBlocks)*100);
-    document.getElementById('pf').style.width=pct+'%';
-    document.getElementById('pl').textContent=
-      `${s.blocksPlaced.toLocaleString()} / ${s.totalBlocks.toLocaleString()} blocks (${pct}%)`+
-      (s.leverActivated?' ✅ Lever ON':'');
-  }
-}
-
-function addLog(e){
-  const box=document.getElementById('logBox');
-  const d=document.createElement('div');
-  d.className=`le ${e.level}`;
-  const t=new Date(e.time).toLocaleTimeString();
-  d.innerHTML=`<span class="lt">${t}</span><span class="lid">[${e.botId}]</span><span class="lm">${esc(e.message)}</span>`;
-  box.insertBefore(d,box.firstChild);
-  while(box.children.length>300) box.removeChild(box.lastChild);
-}
-
-function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-
-function alert2(msg,type='err'){
-  const b=document.getElementById('alertBox');
-  b.className='alert '+type; b.textContent=msg;
-  setTimeout(()=>b.className='alert',4000);
-}
-
-async function post(url,body={}){
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  return r.json();
-}
-
-async function connectBots(){
-  const host=document.getElementById('host').value.trim();
-  if(!host) return alert2('Enter Server IP!');
-  await saveOrigin();
-  const d=await post('/api/connect');
-  if(d.error) alert2(d.error); else alert2(d.message,'ok');
-}
-
-async function disconnectBots(){
-  await post('/api/disconnect');
-  setConnected(false);
-  document.getElementById('botGrid').innerHTML='<div style="color:var(--muted);font-size:.82rem">Disconnected</div>';
-}
-
-async function saveOrigin(){
-  const bx1=document.getElementById('bx1').value;
-  const by1=document.getElementById('by1').value;
-  const bz1=document.getElementById('bz1').value;
-  const bx2=document.getElementById('bx2').value;
-  const by2=document.getElementById('by2').value;
-  const bz2=document.getElementById('bz2').value;
-
-  const boundMin = (bx1&&by1&&bz1) ? {x:+bx1,y:+by1,z:+bz1} : null;
-  const boundMax = (bx2&&by2&&bz2) ? {x:+bx2,y:+by2,z:+bz2} : null;
-
-  await post('/api/config',{
-    host: document.getElementById('host').value.trim(),
-    port: +document.getElementById('port').value,
-    numBots: +document.getElementById('numBots').value,
-    version: document.getElementById('version').value||false,
-    originX: +document.getElementById('ox').value,
-    originY: +document.getElementById('oy').value,
-    originZ: +document.getElementById('oz').value,
-    boundMin, boundMax
-  });
-  alert2('Settings saved!','ok');
-}
-
-async function loadSelected(){
-  const name=document.getElementById('schemSelect').value;
-  if(!name) return;
-  const d=await post('/api/schem/load',{name});
-  if(d.error) alert2(d.error);
-  else { showSchemInfo(d.info,name); alert2(`Loaded ${name}!`,'ok'); }
-}
-
-async function uploadSchem(input){
-  const file=input.files[0];
-  if(!file) return;
-  const reader=new FileReader();
-  reader.onload=async e=>{
-    const data=e.target.result.split(',')[1];
-    alert2('Uploading...','ok');
-    const d=await post('/api/schem/upload',{data,filename:file.name});
-    if(d.error) alert2(d.error);
-    else {
-      schemList.push(d.name);
-      updateSchemSelect();
-      document.getElementById('schemSelect').value=d.name;
-      showSchemInfo(d.info,d.name);
-      alert2(`Uploaded & loaded: ${d.name}`,'ok');
-    }
-  };
-  reader.readAsDataURL(file);
-}
-
-async function startBuild(){
-  const d=await post('/api/build/start');
-  if(d.error) alert2(d.error); else alert2('Building started!','ok');
-}
-async function pauseBuild(){ await post('/api/build/pause'); alert2('Paused','ok'); }
-async function resumeBuild(){ await post('/api/build/resume'); alert2('Resumed!','ok'); }
-
-// Drag & drop upload
-const uz=document.getElementById('upZone');
-uz.addEventListener('dragover',e=>{e.preventDefault();uz.classList.add('ov')});
-uz.addEventListener('dragleave',()=>uz.classList.remove('ov'));
-uz.addEventListener('drop',e=>{
-  e.preventDefault(); uz.classList.remove('ov');
-  const f=e.dataTransfer.files[0];
-  if(f){ const inp=document.getElementById('sf'); const dt=new DataTransfer(); dt.items.add(f); inp.files=dt.files; uploadSchem(inp); }
-});
-</script>
-</body>
-</html>
+const $=id=>document.getElementById(id),TABS=[['bots','🤖 Bots'],['build','🏗 Build'],['plain','🚜 Plain'],['grind','⛏ Grind'],['setup','⚙ Setup'],['con','📜 Log']];
+let ST=null,after=0,cAfter=0,cSrc='swarm',cfgLoaded=false,setLoaded=false,lastBots='';
+$('nav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}" onclick="tab('${t[0]}')">${t[1]}</button>`).join('');
+function tab(n){document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('on',e.id==='t-'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='con')resetLog()}
+tab('bots');
+async function api(p,b){try{const r=await fetch(p,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(r.status===401){$('login').style.display='flex';return{error:'auth'}}const j=await r.json();if(j.error&&j.error!=='auth')msg(j.error,1);return j}catch(e){return{error:e.message}}}
+function msg(t,bad){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:10px;right:10px;top:60px;z-index:40;padding:10px;border-radius:8px;color:#fff;background:'+(bad?'#b62324':'#238636');document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
+async function doLogin(){const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('lpw').value})});if(r.ok){$('login').style.display='none';location.reload()}else msg('Wrong password',1)}
+const grp=a=>api('/api/group',{action:a});const bact=b=>api('/api/swarm/bot',b).then(r=>r.ok&&msg('OK'));
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function renderBots(bs){const key=JSON.stringify(bs);if(key===lastBots)return;lastBots=key;
+ $('bots').innerHTML=bs.map(b=>`<div class="card bot"><div class="t"><b>${b.name} <span class="kv">${esc(b.user)}</span></b><span class="pill ${b.status}">${b.status}</span></div>
+ <div class="kv">Mode <b>${b.gm||'-'}</b> · HP <b>${b.hp??'-'}</b> · Food <b>${b.food??'-'}</b> · Dim <b>${b.dim||'-'}</b></div><div class="kv">Pos <b>${b.pos||'-'}</b></div><div class="kv">Kaam: <b>${esc(b.job||'idle')}</b></div>
+ <div class="btns"><button class="b g s" onclick="api('/api/bots/bot${b.i+1}/start',{})">Join</button><button class="b r s" onclick="api('/api/bots/bot${b.i+1}/stop',{})">Leave</button>
+ <button class="b n s" onclick="bact({action:'gm',i:${b.i},mode:'creative'})">Creative</button><button class="b n s" onclick="bact({action:'gm',i:${b.i},mode:'survival'})">Survival</button><button class="b n s" onclick="bact({action:'gm',i:${b.i},mode:'spectator'})">Spec</button>
+ <button class="b y s" onclick="bact({action:'help',i:${b.i}})">🆘 Help bulao</button><button class="b n s" onclick="bact({action:'stopjob',i:${b.i}})">Stop job</button><button class="b n s" onclick="bact({action:'respawn',i:${b.i}})">Respawn</button></div></div>`).join('');
+ for(const id of['sb','cf','ct','gf','gt']){const e=$(id),v=e.value;e.innerHTML=bs.map(b=>`<option value="${b.i}">${b.name}</option>`).join('');if(v)e.value=v;else if(id==='ct'||id==='gt')e.value=1}
+ const cs=$('csrc'),cv=cs.value||'swarm';cs.innerHTML='<option value="swarm">All (Swarm)</option>'+bs.map(b=>`<option value="${b.i}">${b.name}</option>`).join('');cs.value=cv}
+function p1(){const b=ST&&ST.bots[0];if(!b||!b.pos)return null;const m=b.pos.split(/[\s,]+/).map(Number);return m.length>=3?m:null}
+function useP1(k){const m=p1();if(!m)return msg('Player 1 online nahi',1);if(k==='o'){ox.value=m[0];oy.value=m[1];oz.value=m[2];document.querySelector('input[name=org][value=xyz]').checked=true}
+ else if(k==='f'){fx.value=m[0]-Math.floor(+fw.value/2);fz.value=m[2]-Math.floor(+fl.value/2);fy.value=m[1]-1}else{cx.value=m[0];cy.value=m[1];cz.value=m[2]}}
+function xyz(a,b,c){const v=[a,b,c].map(e=>$(e).value.trim());return v.every(x=>x!==''&&!isNaN(x))?{x:+v[0],y:+v[1],z:+v[2]}:null}
+function swSet(){return{mode:$('bmode').value,op:$('op').checked||$('sop').checked&&0,fightPlayers:$('sfp').checked,grindDist:+$('gdist').value||100,chest:xyz('cx','cy','cz'),netherPortal:xyz('npx','npy','npz'),endPortal:xyz('epx','epy','epz')}}
+async function saveSwarm(){const s=swSet();s.op=$('sop').checked;const r=await api('/api/swarm/settings',s);r.ok&&msg('Saved')}
+async function startBuild(){const o=document.querySelector('input[name=org]:checked').value==='xyz'?xyz('ox','oy','oz'):null;if(document.querySelector('input[name=org]:checked').value==='xyz'&&!o)return msg('X Y Z bharo',1);
+ const s=swSet();s.op=$('op').checked;const r=await api('/api/swarm/build',{origin:o,mode:s.mode,settings:{op:s.op,chest:s.chest,netherPortal:s.netherPortal,endPortal:s.endPortal,grindDist:s.grindDist}});r.ok&&msg('Build shuru')}
+async function startFlat(){const F={w:+fw.value,l:+fl.value,up:+fu.value,down:+fd.value,fill:ff.value,deep:fe.value,x:fx.value===''?null:+fx.value,z:fz.value===''?null:+fz.value,y:fy.value===''?null:+fy.value};const r=await api('/api/swarm/flatten',{...F,mode:fmode.value,settings:{op:$('op').checked}});r.ok&&msg('Plain shuru')}
+async function startGrind(){const r=await api('/api/swarm/grind',{items:gitems.value,fromSchematic:gsch.checked,mode:'survival',settings:{grindDist:+gdist.value||100,chest:xyz('cx','cy','cz'),netherPortal:xyz('npx','npy','npz'),endPortal:xyz('epx','epy','epz')}});r.ok&&msg('Grind shuru')}
+async function upload(){const f=$('file').files[0];if(!f)return msg('File chuno',1);msg('Upload ho raha hai…');const r=await fetch('/api/swarm/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});const j=await r.json();if(j.error)msg(j.error,1);else msg('Loaded: '+j.info.name)}
+function renderRun(r){const pill=$('runpill');if(!r){pill.textContent='idle';return}pill.textContent=r.status+(r.paused?' (paused)':'')+' · '+r.type;
+ const pct=r.total?Math.min(100,Math.round(r.done/r.total*100)):0;for(const[b,t]of[['pbar','ptxt'],['pbar2','ptxt2']]){$(b).style.width=pct+'%';$(t).textContent=`${r.type} · ${r.phase||''} · ${r.done}/${r.total} (${pct}%)`+(r.layers?` · layer ${r.layer}/${r.layers}`:'')+(r.failed?` · fail ${r.failed}`:'')+` · ${r.secs}s`+(Object.keys(r.missing||{}).length?' · missing: '+Object.keys(r.missing).join(', '):'')}}
+function renderSet(s){if(setLoaded)return;setLoaded=true;$('sop').checked=s.op!==false;$('op').checked=s.op!==false;$('sfp').checked=s.fightPlayers!==false;$('gdist').value=s.grindDist||100;$('bmode').value=s.mode||'auto';
+ for(const[k,a]of[['chest',['cx','cy','cz']],['netherPortal',['npx','npy','npz']],['endPortal',['epx','epy','epz']]])if(s[k])a.forEach((id,n)=>$(id).value=s[k]['xyz'[n]])}
+function renderModal(p){const m=$('modal');if(!p){m.style.display='none';return}m.style.display='flex';$('mtxt').textContent=p.msg;$('mbtn').innerHTML=p.options.map(o=>`<button class="b ${o==='stop'?'r':o==='retry'?'y':'g'}" onclick="api('/api/swarm/answer',{choice:'${o}'})">${o.toUpperCase()}</button>`).join('')}
+function addLog(lines,reset){const L=$('log');if(reset)L.innerHTML='';const near=L.scrollHeight-L.scrollTop-L.clientHeight<60;for(const e of lines){const d=document.createElement('div');d.className=e.l;d.textContent=new Date(e.t).toLocaleTimeString()+' '+e.m;L.appendChild(d)}while(L.childElementCount>500)L.firstChild.remove();if(near||reset)L.scrollTop=L.scrollHeight}
+function resetLog(){cSrc=$('csrc').value||'swarm';cAfter=0;$('log').innerHTML=''}
+async function sendC(){const t=$('cin').value.trim();if(!t)return;if(cSrc==='swarm')return msg('Player select karo (upar dropdown)',1);$('cin').value='';await api('/api/bots/bot'+(+cSrc+1)+'/chat',{text:t})}
+async function poll(){const s=await api('/api/swarm/state?after='+after);if(s&&s.bots){ST=s;after=s.logs.last;renderBots(s.bots);renderRun(s.run);renderModal(s.prompt);renderSet(s.set);
+  const on=s.bots.filter(b=>b.status==='online').length;$('sub').textContent=on+'/5 online'+(s.schem?' · '+s.schem.name:'');
+  const fl=$('files'),fv=fl.value;fl.innerHTML=s.files.map(f=>`<option>${esc(f)}</option>`).join('');if(fv)fl.value=fv;else if(s.schem)fl.value=s.schem.name;
+  $('sinfo').innerHTML=s.schem?`<b>${esc(s.schem.name)}</b> — ${s.schem.w}×${s.schem.h}×${s.schem.l}, ${s.schem.blocks} blocks`:'Koi schematic loaded nahi';$('mats').innerHTML=s.schem?s.schem.materials.map(m=>`<span>${esc(m[0])}</span><span>${m[1]}</span>`).join(''):'';
+  if($('t-con').classList.contains('on')&&cSrc==='swarm'){if(s.logs.reset)$('log').innerHTML='';addLog(s.logs.lines,false)}}
+ if($('t-con').classList.contains('on')&&cSrc!=='swarm'){const id='bot'+(+cSrc+1),j=await api('/api/state?bot='+id+'&after='+cAfter);if(j.logs){addLog(j.logs.lines,j.logs.reset);cAfter=j.logs.last}}}
+async function init(){const c=await api('/api/config');if(c&&c.server!==undefined){$('ttl').textContent=c.title||'ITS Swarm Builder';$('sip').value=c.server;$('sver').value=c.version||'';$('sauth').value=c.auth;$('spw').value=c.password;$('pw1').textContent=c.password||'(auto)';
+ $('names').innerHTML=[0,1,2,3,4].map(i=>`<label>Player ${i+1}</label><input class="un" value="${esc((c.usernames||[])[i]||'QWERTYUIOP'+(i+1))}">`).join('')}}
+async function saveCfg(apply){const r=await api('/api/config',{server:$('sip').value,version:$('sver').value,auth:$('sauth').value,password:$('spw').value,usernames:[...document.querySelectorAll('.un')].map(e=>e.value),apply});if(r.ok){msg(apply?'Saved - bots reconnect ho rahe hain':'Saved');init()}}
+init();poll();setInterval(poll,1000);
+</script></body></html>
